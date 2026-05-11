@@ -69,6 +69,8 @@ body.dark .dthumb{background:repeating-conic-gradient(#333 0% 25%,#222 0% 50%) 0
 .dthumb .dn{position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,.6);color:#fff;font-size:9px;padding:2px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dthumb .ddel{position:absolute;top:3px;right:3px;width:16px;height:16px;background:rgba(220,38,38,.9);border-radius:50%;display:none;align-items:center;justify-content:center;cursor:pointer;color:#fff;font-size:10px;font-weight:700;line-height:1}
 .dthumb:hover .ddel{display:flex}
+.card-del{position:absolute;top:6px;right:6px;width:22px;height:22px;background:rgba(220,38,38,.9);border-radius:50%;display:none;align-items:center;justify-content:center;cursor:pointer;color:#fff;font-size:13px;font-weight:700;line-height:1;z-index:5}
+.card-preview:hover .card-del{display:flex}
 
 /* SELECT / INPUT */
 select{width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:var(--rsm);background:var(--surface);font-size:12px;color:var(--text);cursor:pointer;outline:none;transition:background .2s,border-color .2s,color .2s}
@@ -289,9 +291,9 @@ body.dark .modal-canvas-area{background:repeating-conic-gradient(#2a2a28 0% 25%,
     <div style="display:flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--border);border-radius:var(--rsm);padding:5px 10px">
       <span style="font-size:12px;color:var(--text2)">Zoom</span>
       <div class="zoom-bar" style="width:100px">
-        <input type="range" id="zoom-sl" min="120" max="340" value="220" step="10" oninput="zoomChange()">
+        <input type="range" id="zoom-sl" min="120" max="340" value="340" step="10" oninput="zoomChange()">
       </div>
-      <span class="zoom-val" id="zoom-val">220px</span>
+      <span class="zoom-val" id="zoom-val">340px</span>
       <button class="btn btn-sm btn-icon" onclick="resetZoom()" title="Reset zoom">⊙</button>
     </div>
     <button class="btn btn-sm" onclick="selectAll(true)">Include all</button>
@@ -304,7 +306,7 @@ body.dark .modal-canvas-area{background:repeating-conic-gradient(#2a2a28 0% 25%,
     <p>Upload your designs and mockups to get started</p>
   </div>
 
-  <div class="mockup-grid" id="mockup-grid" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr))"></div>
+  <div class="mockup-grid" id="mockup-grid" style="grid-template-columns:repeat(auto-fill,minmax(340px,1fr))"></div>
 
 </main>
 </div>
@@ -379,7 +381,7 @@ const S = {
   presets: JSON.parse(localStorage.getItem('pod_presets') || '[]'),
   editingId: null,
   modalZoom: 100,
-  zoom: 220,
+  zoom: 340,
   dark: false,
 };
 
@@ -402,7 +404,7 @@ function zoomChange() {
   grid.style.gridTemplateColumns = `repeat(auto-fill,minmax(${S.zoom}px,1fr))`;
 }
 function resetZoom() {
-  document.getElementById('zoom-sl').value = 220;
+  document.getElementById('zoom-sl').value = 340;
   zoomChange();
 }
 
@@ -485,6 +487,18 @@ function removeDesign(id) {
   if (S.globalDesignId === id) S.globalDesignId = S.designs[0]?.id || null;
   S.mockups.forEach(m => { if (m.settings.designId === id) m.settings.designId = null; });
   renderDesignLib(); renderAllCards(); updateStats();
+}
+
+function removeMockup(id) {
+  S.mockups = S.mockups.filter(m => m.id !== id);
+  if (!S.mockups.length) {
+    const dz = document.getElementById('dz-mockups');
+    dz.className = 'drop';
+    dz.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>Upload mockups<small>Click or drag &amp; drop · PNG / JPG</small>';
+    document.getElementById('empty-state').style.display = '';
+    document.getElementById('btn-export').disabled = true;
+  }
+  renderAllCards(); updateStats();
 }
 
 // ─── MOCKUPS ──────────────────────────────────────────────────────────────
@@ -597,9 +611,14 @@ function makeCard(m) {
   card.className = 'mockup-card' + (m.excluded?' excluded':'') + (m.override?' override':'');
   card.id = 'card-' + m.id;
 
+  // Remove button
+  const delBtn = document.createElement('div'); delBtn.className = 'card-del'; delBtn.textContent = '×';
+  delBtn.title = 'Remove mockup'; delBtn.onclick = ev => { ev.stopPropagation(); removeMockup(m.id); };
+
   // Preview
   const pw = document.createElement('div'); pw.className = 'card-preview';
   pw.onclick = () => openModal(m.id);
+  pw.appendChild(delBtn);
   const tc = document.createElement('canvas');
   // Render at a high-quality scale: use the image's native resolution capped at 400px on the longest side
   const maxPreview = 400;

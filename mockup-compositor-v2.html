@@ -179,9 +179,9 @@ body.dark .modal-canvas-area{background:repeating-conic-gradient(#2a2a28 0% 25%,
 <aside class="sidebar">
 
   <!-- DESIGNS -->
-  <div class="panel">
-    <div class="ph">Design library</div>
-    <div class="pb" style="display:flex;flex-direction:column;gap:10px">
+      <div class="panel">
+        <div class="ph">Design library<button class="btn btn-sm" onclick="clearDesigns()" title="Clear all designs">✕ Clear</button></div>
+        <div class="pb" style="display:flex;flex-direction:column;gap:10px">
       <div class="drop" id="dz-designs"
         onclick="document.getElementById('inp-designs').click()"
         ondragover="dzDragOver(event,'dz-designs')" ondragleave="dzDragLeave('dz-designs')" ondrop="dzDrop(event,'designs')">
@@ -199,9 +199,9 @@ body.dark .modal-canvas-area{background:repeating-conic-gradient(#2a2a28 0% 25%,
   </div>
 
   <!-- MOCKUPS -->
-  <div class="panel">
-    <div class="ph">Mockups</div>
-    <div class="pb">
+      <div class="panel">
+        <div class="ph">Mockups<button class="btn btn-sm" onclick="clearMockups()" title="Clear all mockups">✕ Clear</button></div>
+        <div class="pb">
       <div class="drop" id="dz-mockups"
         onclick="document.getElementById('inp-mockups').click()"
         ondragover="dzDragOver(event,'dz-mockups')" ondragleave="dzDragLeave('dz-mockups')" ondrop="dzDrop(event,'mockups')">
@@ -314,7 +314,14 @@ body.dark .modal-canvas-area{background:repeating-conic-gradient(#2a2a28 0% 25%,
   <div class="modal">
     <div class="modal-hdr">
       <h2 id="modal-title">Edit mockup</h2>
-      <button class="btn btn-sm" onclick="closeModal()">✕ Close</button>
+      <div style="display:flex;align-items:center;gap:8px">
+        <div class="zoom-bar" style="width:80px">
+          <input type="range" id="modal-zoom-sl" min="25" max="300" value="100" step="5" oninput="modalZoomChange()">
+        </div>
+        <span class="zoom-val" id="modal-zoom-val" style="min-width:32px">100%</span>
+        <button class="btn btn-sm btn-icon" onclick="resetModalZoom()" title="Reset zoom">⊙</button>
+        <button class="btn btn-sm" onclick="closeModal()">✕ Close</button>
+      </div>
     </div>
     <div class="modal-body">
       <div class="modal-canvas-area">
@@ -371,6 +378,7 @@ const S = {
   master: { x:0, y:-8, sz:42, op:100, blend:'source-over', rot:0, feather:0 },
   presets: JSON.parse(localStorage.getItem('pod_presets') || '[]'),
   editingId: null,
+  modalZoom: 100,
   zoom: 220,
   dark: false,
 };
@@ -803,6 +811,9 @@ function openModal(id) {
   const gname = S.designs.find(d=>d.id===S.globalDesignId)?.name || 'none';
   dsel.innerHTML = `<option value="">Global (${gname})</option>` + S.designs.map(d=>`<option value="${d.id}"${m.settings.designId===d.id?' selected':''}>${d.name}</option>`).join('');
   document.getElementById('modal').style.display = 'flex';
+  document.getElementById('modal-zoom-sl').value = 100;
+  S.modalZoom = 100;
+  document.getElementById('modal-zoom-val').textContent = '100%';
   renderModalCanvas();
 }
 
@@ -853,12 +864,24 @@ function modalChange() {
   renderModalCanvas();
 }
 
+function modalZoomChange() {
+  S.modalZoom = parseInt(document.getElementById('modal-zoom-sl').value);
+  document.getElementById('modal-zoom-val').textContent = S.modalZoom + '%';
+  renderModalCanvas();
+}
+function resetModalZoom() {
+  document.getElementById('modal-zoom-sl').value = 100;
+  modalZoomChange();
+}
+
 function renderModalCanvas() {
   const m = S.mockups.find(x=>x.id===S.editingId); if(!m) return;
   const mc = document.getElementById('modal-canvas');
   const area = mc.parentElement;
   const maxW = area.clientWidth - 36, maxH = area.clientHeight - 36 || 420;
-  const scale = Math.min(maxW/m.img.width, maxH/m.img.height, 1);
+  const fitScale = Math.min(maxW/m.img.width, maxH/m.img.height, 1);
+  const zoomScale = S.modalZoom / 100;
+  const scale = fitScale * zoomScale;
   mc.width = Math.round(m.img.width*scale);
   mc.height = Math.round(m.img.height*scale);
   const s = readModalSliders();
@@ -903,6 +926,15 @@ document.addEventListener('touchmove', e => {
   modalChange();
 }, {passive:true});
 document.addEventListener('touchend', ()=>{ modalDrag=false; });
+
+// Modal canvas mouse wheel zoom
+document.getElementById('modal-canvas').addEventListener('wheel', e => {
+  e.preventDefault();
+  const delta = e.deltaY < 0 ? 10 : -10;
+  const sl = document.getElementById('modal-zoom-sl');
+  sl.value = Math.max(25, Math.min(300, parseInt(sl.value) + delta));
+  modalZoomChange();
+}, {passive:false});
 
 // ─── EXPORT ───────────────────────────────────────────────────────────────
 async function exportAll() {
@@ -988,16 +1020,24 @@ function dosDate(){const d=new Date();return{d:((d.getFullYear()-1980)<<9)|((d.g
 function loadImg(file){return new Promise(res=>{const u=URL.createObjectURL(file);const i=new Image();i.onload=()=>res(i);i.src=u;});}
 function uid(){return Math.random().toString(36).slice(2);}
 function selectAll(inc){S.mockups.forEach(m=>m.excluded=!inc);renderAllCards();updateStats();}
-function clearAll(){
-  if(!confirm('Clear all mockups and designs?'))return;
-  S.mockups=[];S.designs=[];S.globalDesignId=null;
-  document.getElementById('mockup-grid').innerHTML='';
-  document.getElementById('empty-state').style.display='';
-  document.getElementById('btn-export').disabled=true;
+function clearDesigns(){
+  if(!confirm('Clear all designs?'))return;
+  S.designs=[];
+  S.globalDesignId=null;
+  renderDesignLib();
+  renderAllCards();
+  updateStats();
+}
+function clearMockups(){
+  if(!confirm('Clear all mockups?'))return;
+  S.mockups=[];
   const dz=document.getElementById('dz-mockups');
   dz.className='drop';
-  dz.innerHTML=`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>Upload mockups<small>Click or drag &amp; drop · PNG / JPG</small>`;
-  renderDesignLib();updateStats();
+  dz.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>Upload mockups<small>Click or drag &amp; drop · PNG / JPG</small>';
+  document.getElementById('empty-state').style.display='';
+  document.getElementById('btn-export').disabled=true;
+  renderAllCards();
+  updateStats();
 }
 function updateStats(){
   document.getElementById('stat-designs').textContent=S.designs.length;

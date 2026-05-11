@@ -662,75 +662,98 @@ function drawComposite(canvas, mockImg, designImg, s) {
   const feather = s.feather || 0;
 
   if (feather > 0) {
-    // Draw design to offscreen canvas, then apply rectangular feather mask
-    const pad = Math.ceil(feather);
-    const ox = Math.round(cx - dw/2) - pad;
-    const oy = Math.round(cy - dh/2) - pad;
-    const ow = Math.round(dw) + pad * 2;
-    const oh = Math.round(dh) + pad * 2;
+    // ── Magic-wand style feather: detect the design's opaque bounds,
+    //    crop tightly, then feather around the actual shape ──
+
+    const f = Math.ceil(feather);
+
+    // Step 1: Draw design at render size (with rotation if needed) and find opaque bounds
+    const rotRad = s.rot ? (s.rot * Math.PI) / 180 : 0;
+    let srcW, srcH, tmpC, tmpCtx;
+
+    if (s.rot) {
+      const cos = Math.abs(Math.cos(rotRad));
+      const sin = Math.abs(Math.sin(rotRad));
+      srcW = Math.ceil(dw * cos + dh * sin);
+      srcH = Math.ceil(dw * sin + dh * cos);
+      tmpC = document.createElement('canvas');
+      tmpC.width = srcW; tmpC.height = srcH;
+      tmpCtx = tmpC.getContext('2d');
+      tmpCtx.translate(srcW / 2, srcH / 2);
+      tmpCtx.rotate(rotRad);
+      tmpCtx.drawImage(designImg, -dw / 2, -dh / 2, dw, dh);
+    } else {
+      srcW = Math.round(dw); srcH = Math.round(dh);
+      tmpC = document.createElement('canvas');
+      tmpC.width = srcW; tmpC.height = srcH;
+      tmpCtx = tmpC.getContext('2d');
+      tmpCtx.drawImage(designImg, 0, 0, dw, dh);
+    }
+
+    // Step 2: Find tight bounding box of non-transparent pixels
+    const imgData = tmpCtx.getImageData(0, 0, srcW, srcH);
+    const px = imgData.data;
+    let minX = srcW, minY = srcH, maxX = 0, maxY = 0;
+    const ALPHA_THRESH = 10;
+    for (let y = 0; y < srcH; y++) {
+      for (let x = 0; x < srcW; x++) {
+        if (px[(y * srcW + x) * 4 + 3] > ALPHA_THRESH) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (minX > maxX || minY > maxY) return;
+
+    // Step 3: Crop to tight bounds
+    const cropW = maxX - minX + 1;
+    const cropH = maxY - minY + 1;
+    const crop = tmpCtx.getImageData(minX, minY, cropW, cropH);
+
+    // Step 4: Create padded offscreen canvas and draw cropped design
+    const pad = f + 2;
+    const ow = cropW + pad * 2;
+    const oh = cropH + pad * 2;
     const off = document.createElement('canvas');
     off.width = ow; off.height = oh;
     const octx = off.getContext('2d');
+    octx.putImageData(crop, pad, pad);
 
-    // Draw the design centered in the offscreen canvas (with padding around it)
-    octx.save();
-    if (s.rot) {
-      octx.translate(ow/2, oh/2);
-      octx.rotate((s.rot * Math.PI) / 180);
-      octx.drawImage(designImg, -dw/2, -dh/2, dw, dh);
-    } else {
-      octx.drawImage(designImg, pad, pad, dw, dh);
-    }
-    octx.restore();
+    // Step 5: Feather using canvas shadowBlur (GPU-accelerated, fast)
+    // We create an expanded alpha mask using shadow, then apply it via destination-in.
+    // a) Draw the design's alpha as a solid black shape with shadowBlur
+    //    This creates: solid center + soft fade outward = expanded alpha
+    // b) Use destination-in to apply this expanded mask to the original design
 
-    // Build a rectangular alpha mask that fades from opaque center to transparent edges
-    // We draw the design into the alpha channel, then composite with gradient overlays
-    // Strategy: use a temporary canvas for the mask, then apply via destination-in
+    // Mask canvas: draw design shape with blur to expand alpha outward
     const mask = document.createElement('canvas');
     mask.width = ow; mask.height = oh;
     const mctx = mask.getContext('2d');
 
-    // Fill fully opaque
-    mctx.fillStyle = 'rgba(0,0,0,1)';
+    // Draw the design shape as solid white
+    mctx.drawImage(off, 0, 0);
+    // Extract just the alpha as luminance
+    mctx.globalCompositeOperation = 'source-in';
+    mctx.fillStyle = '#fff';
     mctx.fillRect(0, 0, ow, oh);
 
-    // Feather each edge with linear gradients (transparent = erased)
-    const f = pad; // feather distance in pixels
+    // Now blur it — this expands the white area outward with a soft falloff
+    mctx.filter = `blur(${f}px)`;
+    mctx.drawImage(mask, 0, 0);
+    mctx.filter = 'none';
 
-    // Top edge
-    const gTop = mctx.createLinearGradient(0, 0, 0, f);
-    gTop.addColorStop(0, 'rgba(0,0,0,0)');
-    gTop.addColorStop(1, 'rgba(0,0,0,1)');
-    mctx.fillStyle = gTop;
-    mctx.fillRect(0, 0, ow, f);
-
-    // Bottom edge
-    const gBot = mctx.createLinearGradient(0, oh-f, 0, oh);
-    gBot.addColorStop(0, 'rgba(0,0,0,1)');
-    gBot.addColorStop(1, 'rgba(0,0,0,0)');
-    mctx.fillStyle = gBot;
-    mctx.fillRect(0, oh-f, ow, f);
-
-    // Left edge
-    const gLeft = mctx.createLinearGradient(0, 0, f, 0);
-    gLeft.addColorStop(0, 'rgba(0,0,0,0)');
-    gLeft.addColorStop(1, 'rgba(0,0,0,1)');
-    mctx.fillStyle = gLeft;
-    mctx.fillRect(0, 0, f, oh);
-
-    // Right edge
-    const gRight = mctx.createLinearGradient(ow-f, 0, ow, 0);
-    gRight.addColorStop(0, 'rgba(0,0,0,1)');
-    gRight.addColorStop(1, 'rgba(0,0,0,0)');
-    mctx.fillStyle = gRight;
-    mctx.fillRect(ow-f, 0, f, oh);
-
-    // Apply mask to offscreen canvas
+    // Apply the blurred mask to the original design via destination-in
     octx.globalCompositeOperation = 'destination-in';
     octx.drawImage(mask, 0, 0);
 
+    // Step 6: Composite onto main canvas
+    const ox = Math.round(cx - srcW / 2) - pad + minX;
+    const oy = Math.round(cy - srcH / 2) - pad + minY;
+
     ctx.save();
-    ctx.globalAlpha = s.op/100;
+    ctx.globalAlpha = s.op / 100;
     ctx.globalCompositeOperation = s.blend;
     ctx.drawImage(off, ox, oy);
     ctx.restore();

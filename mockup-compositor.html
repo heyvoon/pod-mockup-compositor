@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mockup Compositor — POD Studio</title>
+<style>
+  :root {
+    --bg: #f7f6f3;
+    --surface: #ffffff;
+    --border: #e4e2db;
+    --border-mid: #ccc9bf;
+    --text: #1a1a18;
+    --text-2: #6b6960;
+    --text-3: #a09d96;
+    --accent: #2563eb;
+    --accent-bg: #eff6ff;
+    --accent-text: #1d4ed8;
+    --success: #16a34a;
+    --success-bg: #f0fdf4;
+    --warning-bg: #fffbeb;
+    --warning: #92400e;
+    --danger: #dc2626;
+    --danger-bg: #fef2f2;
+    --radius: 10px;
+    --radius-sm: 6px;
+    --shadow: 0 1px 3px rgba(0,0,0,.08);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 14px; color: var(--text); min-height: 100vh; }
+
+  /* HEADER */
+  header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 24px; height: 52px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 100; }
+  header h1 { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+  header span { font-size: 12px; color: var(--text-3); background: var(--bg); padding: 3px 8px; border-radius: 20px; border: 1px solid var(--border); }
+
+  /* LAYOUT */
+  .layout { display: grid; grid-template-columns: 280px 1fr; min-height: calc(100vh - 52px); }
+  .sidebar { background: var(--surface); border-right: 1px solid var(--border); padding: 20px 16px; display: flex; flex-direction: column; gap: 20px; overflow-y: auto; }
+  .main { padding: 20px; overflow-y: auto; }
+
+  /* PANELS */
+  .panel { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .panel-head { padding: 10px 14px; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-2); background: var(--bg); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 6px; }
+  .panel-body { padding: 14px; }
+
+  /* DROP ZONES */
+  .drop { border: 1.5px dashed var(--border-mid); border-radius: var(--radius-sm); padding: 16px 12px; text-align: center; cursor: pointer; color: var(--text-2); transition: all .15s; user-select: none; }
+  .drop:hover { background: var(--accent-bg); border-color: var(--accent); color: var(--accent-text); }
+  .drop.loaded { border-color: var(--success); background: var(--success-bg); color: var(--success); }
+  .drop svg { display: block; margin: 0 auto 6px; opacity: .5; }
+  .drop.loaded svg { opacity: 1; }
+  .drop small { display: block; font-size: 11px; margin-top: 3px; opacity: .7; }
+
+  /* SLIDERS */
+  .sl-group { display: flex; flex-direction: column; gap: 10px; }
+  .sl-row { display: grid; grid-template-columns: 72px 1fr 40px; align-items: center; gap: 8px; }
+  .sl-row label { font-size: 12px; color: var(--text-2); }
+  .sl-row input[type=range] { width: 100%; height: 4px; appearance: none; background: var(--border); border-radius: 2px; outline: none; cursor: pointer; }
+  .sl-row input[type=range]::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); cursor: pointer; }
+  .sl-row .val { font-size: 12px; font-weight: 600; color: var(--text); text-align: right; }
+
+  /* DESIGN LIBRARY */
+  .design-library { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .design-thumb { border: 2px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; cursor: pointer; position: relative; aspect-ratio: 1; background: repeating-conic-gradient(#ddd 0% 25%, #f5f5f5 0% 50%) 0 0 / 10px 10px; transition: border-color .15s; }
+  .design-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .design-thumb.active { border-color: var(--accent); }
+  .design-thumb .d-name { position: absolute; bottom: 0; left: 0; right: 0; background: rgba(0,0,0,.55); color: #fff; font-size: 9px; padding: 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .design-thumb .d-del { position: absolute; top: 3px; right: 3px; width: 16px; height: 16px; background: rgba(220,38,38,.85); border-radius: 50%; display: none; align-items: center; justify-content: center; cursor: pointer; color: #fff; font-size: 10px; font-weight: 700; }
+  .design-thumb:hover .d-del { display: flex; }
+
+  /* SELECT */
+  select { width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); font-size: 12px; color: var(--text); cursor: pointer; outline: none; }
+  select:focus { border-color: var(--accent); }
+
+  /* BUTTONS */
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: var(--radius-sm); font-size: 13px; font-weight: 500; cursor: pointer; border: 1px solid var(--border); background: var(--surface); color: var(--text); transition: all .12s; }
+  .btn:hover { background: var(--bg); }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn-primary:hover { background: #1d4ed8; }
+  .btn-sm { padding: 5px 10px; font-size: 12px; }
+  .btn-danger { border-color: var(--danger); color: var(--danger); }
+  .btn-danger:hover { background: var(--danger-bg); }
+  .btn-full { width: 100%; justify-content: center; }
+
+  /* FILENAME INPUT */
+  input[type=text] { width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 13px; color: var(--text); background: var(--surface); outline: none; }
+  input[type=text]:focus { border-color: var(--accent); }
+
+  /* BLEND MODE */
+  .blend-row { display: flex; align-items: center; gap: 8px; }
+  .blend-row label { font-size: 12px; color: var(--text-2); white-space: nowrap; }
+
+  /* MOCKUP GRID */
+  .mockup-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+  .mockup-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; transition: box-shadow .15s; }
+  .mockup-card:hover { box-shadow: var(--shadow); }
+  .mockup-card.excluded { opacity: .45; }
+  .mockup-card.override { border-color: var(--accent); }
+
+  .card-preview { position: relative; background: repeating-conic-gradient(#e8e8e8 0% 25%, #f8f8f8 0% 50%) 0 0 / 12px 12px; cursor: pointer; }
+  .card-preview canvas { width: 100%; display: block; }
+  .card-preview .edit-overlay { position: absolute; inset: 0; background: rgba(37,99,235,.0); display: flex; align-items: center; justify-content: center; opacity: 0; transition: all .15s; }
+  .card-preview:hover .edit-overlay { opacity: 1; background: rgba(37,99,235,.15); }
+  .edit-btn-overlay { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 12px; font-size: 12px; font-weight: 500; display: flex; align-items: center; gap: 5px; }
+
+  .card-body { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .card-name { font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .badge { font-size: 10px; padding: 2px 7px; border-radius: 20px; font-weight: 500; }
+  .badge-override { background: var(--accent-bg); color: var(--accent-text); }
+  .badge-excluded { background: var(--danger-bg); color: var(--danger); }
+  .card-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+  /* DESIGN MINI PICKER ON CARD */
+  .card-design-pick { display: flex; align-items: center; gap: 6px; }
+  .card-design-pick label { font-size: 11px; color: var(--text-2); white-space: nowrap; }
+  .card-design-pick select { flex: 1; font-size: 11px; padding: 4px 6px; }
+
+  /* EMPTY STATE */
+  .empty { text-align: center; padding: 60px 20px; color: var(--text-3); }
+  .empty svg { display: block; margin: 0 auto 12px; opacity: .3; }
+  .empty p { font-size: 14px; }
+
+  /* MODAL */
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 200; display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .modal { background: var(--surface); border-radius: var(--radius); width: 100%; max-width: 820px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
+  .modal-header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .modal-header h2 { font-size: 15px; font-weight: 600; }
+  .modal-body { display: grid; grid-template-columns: 1fr 260px; gap: 0; flex: 1; overflow: hidden; }
+  .modal-canvas-area { padding: 20px; background: repeating-conic-gradient(#e8e8e8 0% 25%, #f8f8f8 0% 50%) 0 0 / 12px 12px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .modal-canvas-area canvas { max-width: 100%; max-height: 100%; cursor: grab; border-radius: 4px; display: block; }
+  .modal-canvas-area canvas:active { cursor: grabbing; }
+  .modal-controls { border-left: 1px solid var(--border); padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+  .modal-footer { padding: 14px 20px; border-top: 1px solid var(--border); display: flex; gap: 8px; justify-content: flex-end; }
+
+  /* SECTION LABEL */
+  .section-label { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-2); margin-bottom: 8px; }
+
+  /* STATS BAR */
+  .stats { display: flex; gap: 12px; margin-bottom: 16px; }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 14px; }
+  .stat .n { font-size: 20px; font-weight: 600; }
+  .stat .l { font-size: 11px; color: var(--text-2); }
+
+  /* TOOLBAR */
+  .toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .toolbar .spacer { flex: 1; }
+
+  /* CHECKBOX TOGGLE */
+  .toggle-row { display: flex; align-items: center; gap: 8px; }
+  .toggle-row label { font-size: 12px; color: var(--text-2); }
+  input[type=checkbox] { width: 14px; height: 14px; accent-color: var(--accent); cursor: pointer; }
+
+  /* NOTIFICATION */
+  .notif { position: fixed; bottom: 20px; right: 20px; background: var(--text); color: #fff; padding: 10px 16px; border-radius: var(--radius-sm); font-size: 13px; z-index: 999; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .notif.show { opacity: 1; }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border-mid); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🎨 POD Mockup Compositor</h1>
+  <span>Offline — no data leaves your device</span>
+</header>
+
+<div class="layout">
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+
+    <!-- DESIGNS -->
+    <div class="panel">
+      <div class="panel-head">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+        Design library
+      </div>
+      <div class="panel-body" style="display:flex;flex-direction:column;gap:10px">
+        <div class="drop" id="dz-designs" onclick="document.getElementById('inp-designs').click()">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          Upload designs (PNG)
+          <small>Select one or more</small>
+        </div>
+        <input type="file" id="inp-designs" accept="image/png" multiple style="display:none">
+        <div class="design-library" id="design-library">
+          <div style="grid-column:1/-1;text-align:center;color:var(--text-3);font-size:12px;padding:8px 0">No designs yet</div>
+        </div>
+        <div id="global-design-row" style="display:none">
+          <div class="section-label">Active design (all mockups)</div>
+          <select id="global-design-select" onchange="setGlobalDesign(this.value)"></select>
+        </div>
+      </div>
+    </div>
+
+    <!-- MOCKUPS UPLOAD -->
+    <div class="panel">
+      <div class="panel-head">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+        Mockups
+      </div>
+      <div class="panel-body">
+        <div class="drop" id="dz-mockups" onclick="document.getElementById('inp-mockups').click()">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          Upload mockups
+          <small>PNG or JPG — multi-select OK</small>
+        </div>
+        <input type="file" id="inp-mockups" accept="image/png,image/jpeg" multiple style="display:none">
+      </div>
+    </div>
+
+    <!-- MASTER SETTINGS -->
+    <div class="panel">
+      <div class="panel-head">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
+        Master settings
+      </div>
+      <div class="panel-body" style="display:flex;flex-direction:column;gap:12px">
+        <div class="sl-group">
+          <div class="sl-row"><label>Vertical</label><input type="range" id="m-y" min="-50" max="50" value="-8" step="1" oninput="masterChange()"><span class="val" id="mv-y">-8%</span></div>
+          <div class="sl-row"><label>Horizontal</label><input type="range" id="m-x" min="-50" max="50" value="0" step="1" oninput="masterChange()"><span class="val" id="mv-x">0%</span></div>
+          <div class="sl-row"><label>Size</label><input type="range" id="m-sz" min="5" max="85" value="42" step="1" oninput="masterChange()"><span class="val" id="mv-sz">42%</span></div>
+          <div class="sl-row"><label>Opacity</label><input type="range" id="m-op" min="10" max="100" value="100" step="1" oninput="masterChange()"><span class="val" id="mv-op">100%</span></div>
+        </div>
+        <div class="blend-row">
+          <label>Blend</label>
+          <select id="m-blend" onchange="masterChange()" style="flex:1">
+            <option value="source-over">Normal</option>
+            <option value="multiply">Multiply</option>
+            <option value="overlay">Overlay</option>
+            <option value="screen">Screen</option>
+            <option value="soft-light">Soft light</option>
+          </select>
+        </div>
+        <button class="btn btn-sm" onclick="resetAllOverrides()" style="width:100%;justify-content:center">↺ Reset all overrides</button>
+      </div>
+    </div>
+
+    <!-- EXPORT -->
+    <div class="panel">
+      <div class="panel-head">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Export
+      </div>
+      <div class="panel-body" style="display:flex;flex-direction:column;gap:10px">
+        <div>
+          <div class="section-label">Filename prefix</div>
+          <input type="text" id="fname-prefix" placeholder="e.g. summer-2026-" value="">
+        </div>
+        <button class="btn btn-primary btn-full" id="btn-export" disabled onclick="exportAll()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Export all as ZIP
+        </button>
+        <div id="export-note" style="font-size:11px;color:var(--text-3);text-align:center"></div>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+    <div class="toolbar">
+      <div class="stats">
+        <div class="stat"><div class="n" id="stat-designs">0</div><div class="l">Designs</div></div>
+        <div class="stat"><div class="n" id="stat-mockups">0</div><div class="l">Mockups</div></div>
+        <div class="stat"><div class="n" id="stat-export">0</div><div class="l">To export</div></div>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn btn-sm" onclick="selectAll(true)">Include all</button>
+      <button class="btn btn-sm" onclick="selectAll(false)">Exclude all</button>
+      <button class="btn btn-sm btn-danger" onclick="clearAll()">Clear all</button>
+    </div>
+
+    <div id="empty-state" class="empty">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><rect x="2" y="3" width="20" height="18" rx="2"/><path d="m9 9 3-3 3 3M12 6v8M8 15h8"/></svg>
+      <p>Upload your designs and mockups to get started</p>
+    </div>
+
+    <div class="mockup-grid" id="mockup-grid"></div>
+  </main>
+</div>
+
+<!-- EDITOR MODAL -->
+<div class="modal-bg" id="modal" style="display:none" onclick="closeModalBg(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="modal-title">Edit mockup</h2>
+      <button class="btn btn-sm" onclick="closeModal()">✕ Close</button>
+    </div>
+    <div class="modal-body">
+      <div class="modal-canvas-area">
+        <canvas id="modal-canvas"></canvas>
+      </div>
+      <div class="modal-controls">
+        <div>
+          <div class="section-label">Design</div>
+          <select id="modal-design-select" onchange="modalChange()"></select>
+        </div>
+        <div>
+          <div class="section-label">Position & size</div>
+          <div class="sl-group">
+            <div class="sl-row"><label>Vertical</label><input type="range" id="ed-y" min="-50" max="50" step="1" oninput="modalChange()"><span class="val" id="edv-y">0%</span></div>
+            <div class="sl-row"><label>Horizontal</label><input type="range" id="ed-x" min="-50" max="50" step="1" oninput="modalChange()"><span class="val" id="edv-x">0%</span></div>
+            <div class="sl-row"><label>Size</label><input type="range" id="ed-sz" min="5" max="85" step="1" oninput="modalChange()"><span class="val" id="edv-sz">42%</span></div>
+            <div class="sl-row"><label>Opacity</label><input type="range" id="ed-op" min="10" max="100" step="1" oninput="modalChange()"><span class="val" id="edv-op">100%</span></div>
+          </div>
+        </div>
+        <div>
+          <div class="section-label">Blend mode</div>
+          <select id="ed-blend" onchange="modalChange()">
+            <option value="source-over">Normal</option>
+            <option value="multiply">Multiply</option>
+            <option value="overlay">Overlay</option>
+            <option value="screen">Screen</option>
+            <option value="soft-light">Soft light</option>
+          </select>
+        </div>
+        <div>
+          <div class="section-label">Drag to reposition</div>
+          <p style="font-size:11px;color:var(--text-3);line-height:1.5">Click and drag the design on the canvas to reposition it freely.</p>
+        </div>
+        <button class="btn btn-sm" onclick="resetModalOverride()" style="width:100%;justify-content:center">↺ Reset to master</button>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="applyModal()">Apply changes</button>
+    </div>
+  </div>
+</div>
+
+<div class="notif" id="notif"></div>
+
+<script>
+// ─── STATE ───────────────────────────────────────────────────────────────────
+const state = {
+  designs: [],        // {id, name, img, url}
+  mockups: [],        // {id, name, img, override, excluded, settings}
+  globalDesignId: null,
+  master: { x:0, y:-8, sz:42, op:100, blend:'source-over' },
+  editingId: null,
+  editingSnap: null,  // snapshot before modal open
+};
+
+let modalDragging = false, modalDragSX = 0, modalDragSY = 0, modalDragOX = 0, modalDragOY = 0;
+
+// ─── DESIGN UPLOAD ─────────────────────────────────────────────────────────
+document.getElementById('inp-designs').addEventListener('change', async e => {
+  for (const f of e.target.files) {
+    const img = await loadImg(f);
+    const id = uid();
+    state.designs.push({ id, name: f.name, img });
+    if (!state.globalDesignId) state.globalDesignId = id;
+  }
+  e.target.value = '';
+  renderDesignLibrary();
+  renderAllCards();
+  updateStats();
+});
+
+function renderDesignLibrary() {
+  const lib = document.getElementById('design-library');
+  const sel = document.getElementById('global-design-select');
+  const row = document.getElementById('global-design-row');
+
+  if (!state.designs.length) {
+    lib.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-3);font-size:12px;padding:8px 0">No designs yet</div>';
+    row.style.display = 'none';
+    return;
+  }
+
+  lib.innerHTML = '';
+  state.designs.forEach(d => {
+    const div = document.createElement('div');
+    div.className = 'design-thumb' + (d.id === state.globalDesignId ? ' active' : '');
+    div.onclick = () => setGlobalDesign(d.id);
+    const img = document.createElement('img');
+    img.src = d.img.src;
+    const nm = document.createElement('div');
+    nm.className = 'd-name';
+    nm.textContent = d.name;
+    const del = document.createElement('div');
+    del.className = 'd-del';
+    del.textContent = '×';
+    del.title = 'Remove design';
+    del.onclick = ev => { ev.stopPropagation(); removeDesign(d.id); };
+    div.appendChild(img); div.appendChild(nm); div.appendChild(del);
+    lib.appendChild(div);
+  });
+
+  // populate global select
+  sel.innerHTML = state.designs.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+  sel.value = state.globalDesignId || state.designs[0].id;
+  row.style.display = '';
+}
+
+function setGlobalDesign(id) {
+  state.globalDesignId = id;
+  renderDesignLibrary();
+  renderAllCards();
+}
+
+function removeDesign(id) {
+  state.designs = state.designs.filter(d => d.id !== id);
+  if (state.globalDesignId === id) state.globalDesignId = state.designs[0]?.id || null;
+  state.mockups.forEach(m => { if (m.settings.designId === id) m.settings.designId = null; });
+  renderDesignLibrary();
+  renderAllCards();
+  updateStats();
+}
+
+// ─── MOCKUP UPLOAD ──────────────────────────────────────────────────────────
+document.getElementById('inp-mockups').addEventListener('change', async e => {
+  for (const f of e.target.files) {
+    const img = await loadImg(f);
+    state.mockups.push({
+      id: uid(), name: f.name, img,
+      override: false, excluded: false,
+      settings: { x:0, y:-8, sz:42, op:100, blend:'source-over', designId: null }
+    });
+  }
+  e.target.value = '';
+  const dz = document.getElementById('dz-mockups');
+  dz.className = 'drop loaded';
+  dz.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="20 6 9 17 4 12"/></svg>${state.mockups.length} mockup${state.mockups.length>1?'s':''} loaded<small>Click to add more</small>`;
+  document.getElementById('empty-state').style.display = 'none';
+  renderAllCards();
+  updateStats();
+  document.getElementById('btn-export').disabled = false;
+});
+
+// ─── MASTER SETTINGS ────────────────────────────────────────────────────────
+function masterChange() {
+  state.master.y = parseInt(document.getElementById('m-y').value);
+  state.master.x = parseInt(document.getElementById('m-x').value);
+  state.master.sz = parseInt(document.getElementById('m-sz').value);
+  state.master.op = parseInt(document.getElementById('m-op').value);
+  state.master.blend = document.getElementById('m-blend').value;
+  document.getElementById('mv-y').textContent = state.master.y + '%';
+  document.getElementById('mv-x').textContent = state.master.x + '%';
+  document.getElementById('mv-sz').textContent = state.master.sz + '%';
+  document.getElementById('mv-op').textContent = state.master.op + '%';
+  renderAllCards();
+}
+
+function resetAllOverrides() {
+  state.mockups.forEach(m => { m.override = false; syncSettingsFromMaster(m); });
+  renderAllCards();
+  notify('All overrides reset to master settings');
+}
+
+function syncSettingsFromMaster(m) {
+  m.settings.x = state.master.x;
+  m.settings.y = state.master.y;
+  m.settings.sz = state.master.sz;
+  m.settings.op = state.master.op;
+  m.settings.blend = state.master.blend;
+}
+
+// ─── CARD RENDERING ─────────────────────────────────────────────────────────
+function renderAllCards() {
+  const grid = document.getElementById('mockup-grid');
+  grid.innerHTML = '';
+  state.mockups.forEach(m => grid.appendChild(makeCard(m)));
+  updateStats();
+}
+
+function makeCard(m) {
+  const s = effectiveSettings(m);
+  const designImg = resolveDesign(m);
+
+  const card = document.createElement('div');
+  card.className = 'mockup-card' + (m.excluded ? ' excluded' : '') + (m.override ? ' override' : '');
+  card.id = 'card-' + m.id;
+
+  // Preview canvas
+  const previewWrap = document.createElement('div');
+  previewWrap.className = 'card-preview';
+  previewWrap.onclick = () => openModal(m.id);
+  const tc = document.createElement('canvas');
+  const scale = Math.min(280 / m.img.width, 280 / m.img.height);
+  tc.width = Math.round(m.img.width * scale);
+  tc.height = Math.round(m.img.height * scale);
+  drawComposite(tc, m.img, designImg, s, scale);
+  const overlay = document.createElement('div');
+  overlay.className = 'edit-overlay';
+  overlay.innerHTML = '<div class="edit-btn-overlay">✏️ Edit placement</div>';
+  previewWrap.appendChild(tc);
+  previewWrap.appendChild(overlay);
+
+  // Body
+  const body = document.createElement('div');
+  body.className = 'card-body';
+
+  const nameEl = document.createElement('div');
+  nameEl.className = 'card-name';
+  nameEl.title = m.name;
+  nameEl.textContent = m.name;
+
+  const meta = document.createElement('div');
+  meta.className = 'card-meta';
+  if (m.override) { const b = document.createElement('span'); b.className = 'badge badge-override'; b.textContent = 'Custom'; meta.appendChild(b); }
+  if (m.excluded) { const b = document.createElement('span'); b.className = 'badge badge-excluded'; b.textContent = 'Excluded'; meta.appendChild(b); }
+
+  // Per-card design picker
+  const dpRow = document.createElement('div');
+  dpRow.className = 'card-design-pick';
+  if (state.designs.length > 1) {
+    const lbl = document.createElement('label'); lbl.textContent = 'Design:';
+    const sel = document.createElement('select');
+    sel.innerHTML = `<option value="">Global</option>` + state.designs.map(d => `<option value="${d.id}"${m.settings.designId===d.id?' selected':''}>${d.name}</option>`).join('');
+    sel.onchange = () => { m.settings.designId = sel.value || null; refreshCard(m); };
+    dpRow.appendChild(lbl); dpRow.appendChild(sel);
+  }
+
+  // Actions
+  const actions = document.createElement('div');
+  actions.className = 'card-actions';
+
+  const btnEdit = document.createElement('button');
+  btnEdit.className = 'btn btn-sm';
+  btnEdit.textContent = '✏️ Edit';
+  btnEdit.onclick = () => openModal(m.id);
+
+  const btnToggle = document.createElement('button');
+  btnToggle.className = 'btn btn-sm' + (m.excluded ? '' : '');
+  btnToggle.textContent = m.excluded ? '✓ Include' : '✕ Exclude';
+  btnToggle.onclick = () => { m.excluded = !m.excluded; refreshCard(m); updateStats(); };
+
+  const btnDl = document.createElement('button');
+  btnDl.className = 'btn btn-sm';
+  btnDl.title = 'Download this mockup';
+  btnDl.textContent = '⬇ Save';
+  btnDl.onclick = () => downloadOne(m);
+
+  actions.appendChild(btnEdit);
+  actions.appendChild(btnToggle);
+  actions.appendChild(btnDl);
+
+  body.appendChild(nameEl);
+  if (meta.children.length) body.appendChild(meta);
+  if (dpRow.children.length) body.appendChild(dpRow);
+  body.appendChild(actions);
+
+  card.appendChild(previewWrap);
+  card.appendChild(body);
+  return card;
+}
+
+function refreshCard(m) {
+  const old = document.getElementById('card-' + m.id);
+  if (old) old.replaceWith(makeCard(m));
+  updateStats();
+}
+
+// ─── COMPOSITE DRAWING ──────────────────────────────────────────────────────
+function drawComposite(canvas, mockImg, designImg, s, previewScale) {
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.drawImage(mockImg, 0, 0, w, h);
+  if (!designImg) return;
+  const dw = (s.sz / 100) * w;
+  const dh = (dw / designImg.width) * designImg.height;
+  const cx = w / 2 + (s.x / 100) * w;
+  const cy = h / 2 + (s.y / 100) * h;
+  ctx.globalAlpha = s.op / 100;
+  ctx.globalCompositeOperation = s.blend;
+  ctx.drawImage(designImg, cx - dw / 2, cy - dh / 2, dw, dh);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+function fullComposite(m) {
+  const s = effectiveSettings(m);
+  const designImg = resolveDesign(m);
+  const c = document.createElement('canvas');
+  c.width = m.img.width; c.height = m.img.height;
+  drawComposite(c, m.img, designImg, s, 1);
+  return c;
+}
+
+function effectiveSettings(m) {
+  if (m.override) return { ...m.settings };
+  return { ...state.master, designId: m.settings.designId };
+}
+
+function resolveDesign(m) {
+  const s = effectiveSettings(m);
+  const did = s.designId || state.globalDesignId;
+  return state.designs.find(d => d.id === did)?.img || null;
+}
+
+// ─── MODAL ──────────────────────────────────────────────────────────────────
+function openModal(id) {
+  const m = state.mockups.find(x => x.id === id);
+  if (!m) return;
+  state.editingId = id;
+
+  // populate modal with current effective settings
+  const s = effectiveSettings(m);
+  document.getElementById('modal-title').textContent = m.name;
+  document.getElementById('ed-y').value = s.y;
+  document.getElementById('ed-x').value = s.x;
+  document.getElementById('ed-sz').value = s.sz;
+  document.getElementById('ed-op').value = s.op;
+  document.getElementById('ed-blend').value = s.blend;
+  document.getElementById('edv-y').textContent = s.y + '%';
+  document.getElementById('edv-x').textContent = s.x + '%';
+  document.getElementById('edv-sz').textContent = s.sz + '%';
+  document.getElementById('edv-op').textContent = s.op + '%';
+
+  const dsel = document.getElementById('modal-design-select');
+  dsel.innerHTML = `<option value="">Global (${state.designs.find(d=>d.id===state.globalDesignId)?.name||'none'})</option>` +
+    state.designs.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+  dsel.value = m.settings.designId || '';
+
+  // snapshot
+  state.editingSnap = { override: m.override, settings: { ...m.settings } };
+
+  document.getElementById('modal').style.display = 'flex';
+  renderModalCanvas();
+  setupModalDrag();
+}
+
+function closeModal() {
+  document.getElementById('modal').style.display = 'none';
+  state.editingId = null;
+}
+
+function closeModalBg(e) {
+  if (e.target === document.getElementById('modal')) closeModal();
+}
+
+function applyModal() {
+  const m = state.mockups.find(x => x.id === state.editingId);
+  if (!m) return;
+  const s = readModalSliders();
+  m.override = true;
+  m.settings = { ...s, designId: document.getElementById('modal-design-select').value || null };
+  refreshCard(m);
+  closeModal();
+  notify('Placement saved');
+}
+
+function resetModalOverride() {
+  const m = state.mockups.find(x => x.id === state.editingId);
+  if (!m) return;
+  m.override = false;
+  syncSettingsFromMaster(m);
+  m.settings.designId = null;
+  // reset modal UI to master
+  document.getElementById('ed-y').value = state.master.y;
+  document.getElementById('ed-x').value = state.master.x;
+  document.getElementById('ed-sz').value = state.master.sz;
+  document.getElementById('ed-op').value = state.master.op;
+  document.getElementById('ed-blend').value = state.master.blend;
+  document.getElementById('edv-y').textContent = state.master.y + '%';
+  document.getElementById('edv-x').textContent = state.master.x + '%';
+  document.getElementById('edv-sz').textContent = state.master.sz + '%';
+  document.getElementById('edv-op').textContent = state.master.op + '%';
+  document.getElementById('modal-design-select').value = '';
+  renderModalCanvas();
+}
+
+function readModalSliders() {
+  return {
+    y: parseInt(document.getElementById('ed-y').value),
+    x: parseInt(document.getElementById('ed-x').value),
+    sz: parseInt(document.getElementById('ed-sz').value),
+    op: parseInt(document.getElementById('ed-op').value),
+    blend: document.getElementById('ed-blend').value,
+  };
+}
+
+function modalChange() {
+  const s = readModalSliders();
+  document.getElementById('edv-y').textContent = s.y + '%';
+  document.getElementById('edv-x').textContent = s.x + '%';
+  document.getElementById('edv-sz').textContent = s.sz + '%';
+  document.getElementById('edv-op').textContent = s.op + '%';
+  renderModalCanvas();
+}
+
+function renderModalCanvas() {
+  const m = state.mockups.find(x => x.id === state.editingId);
+  if (!m) return;
+  const mc = document.getElementById('modal-canvas');
+  const area = mc.parentElement;
+  const maxW = area.clientWidth - 40;
+  const maxH = area.clientHeight - 40 || 400;
+  const scale = Math.min(maxW / m.img.width, maxH / m.img.height, 1);
+  mc.width = Math.round(m.img.width * scale);
+  mc.height = Math.round(m.img.height * scale);
+  const s = readModalSliders();
+  const did = document.getElementById('modal-design-select').value || state.globalDesignId;
+  const designImg = state.designs.find(d => d.id === did)?.img || null;
+  drawComposite(mc, m.img, designImg, s, scale);
+}
+
+// ─── MODAL DRAG ─────────────────────────────────────────────────────────────
+function setupModalDrag() {
+  const mc = document.getElementById('modal-canvas');
+  mc.onmousedown = e => {
+    modalDragging = true;
+    const r = mc.getBoundingClientRect();
+    modalDragSX = e.clientX - r.left;
+    modalDragSY = e.clientY - r.top;
+    modalDragOX = parseInt(document.getElementById('ed-x').value);
+    modalDragOY = parseInt(document.getElementById('ed-y').value);
+    e.preventDefault();
+  };
+}
+document.addEventListener('mousemove', e => {
+  if (!modalDragging) return;
+  const mc = document.getElementById('modal-canvas');
+  const r = mc.getBoundingClientRect();
+  const dx = ((e.clientX - r.left - modalDragSX) / mc.width) * 100;
+  const dy = ((e.clientY - r.top - modalDragSY) / mc.height) * 100;
+  const nx = Math.round(Math.max(-50, Math.min(50, modalDragOX + dx)));
+  const ny = Math.round(Math.max(-50, Math.min(50, modalDragOY + dy)));
+  document.getElementById('ed-x').value = nx;
+  document.getElementById('ed-y').value = ny;
+  modalChange();
+});
+document.addEventListener('mouseup', () => { modalDragging = false; });
+
+// ─── EXPORT ─────────────────────────────────────────────────────────────────
+async function exportAll() {
+  const toExport = state.mockups.filter(m => !m.excluded);
+  if (!toExport.length) { notify('No mockups to export'); return; }
+  const btn = document.getElementById('btn-export');
+  btn.disabled = true;
+  btn.textContent = '⏳ Generating...';
+  const prefix = document.getElementById('fname-prefix').value.trim();
+
+  // Build ZIP manually using a simple approach
+  const files = [];
+  for (const m of toExport) {
+    const c = fullComposite(m);
+    const blob = await new Promise(res => c.toBlob(res, 'image/png'));
+    const baseName = m.name.replace(/\.[^.]+$/, '');
+    files.push({ name: prefix + baseName + '.png', blob });
+  }
+
+  if (files.length === 1) {
+    // single file — just download directly
+    const a = document.createElement('a');
+    a.download = files[0].name;
+    a.href = URL.createObjectURL(files[0].blob);
+    a.click();
+  } else {
+    // build ZIP
+    const zipBlob = await buildZip(files);
+    const a = document.createElement('a');
+    a.download = (prefix || 'mockups') + '-export.zip';
+    a.href = URL.createObjectURL(zipBlob);
+    a.click();
+  }
+
+  btn.disabled = false;
+  btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Export all as ZIP';
+  notify(`✓ Exported ${files.length} mockup${files.length > 1 ? 's' : ''}`);
+}
+
+function downloadOne(m) {
+  const c = fullComposite(m);
+  const prefix = document.getElementById('fname-prefix').value.trim();
+  const baseName = m.name.replace(/\.[^.]+$/, '');
+  c.toBlob(blob => {
+    const a = document.createElement('a');
+    a.download = prefix + baseName + '.png';
+    a.href = URL.createObjectURL(blob);
+    a.click();
+  }, 'image/png');
+}
+
+// ─── ZIP BUILDER (no library needed) ───────────────────────────────────────
+async function buildZip(files) {
+  // Minimal ZIP writer using raw bytes
+  const enc = new TextEncoder();
+  const parts = [];
+  const centralDir = [];
+  let offset = 0;
+
+  for (const f of files) {
+    const nameBytes = enc.encode(f.name);
+    const data = new Uint8Array(await f.blob.arrayBuffer());
+    const crc = crc32(data);
+    const dosDate = dosDateTime();
+
+    // Local file header
+    const localHeader = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(localHeader.buffer);
+    lv.setUint32(0, 0x04034b50, true);  // sig
+    lv.setUint16(4, 20, true);           // version needed
+    lv.setUint16(6, 0, true);            // flags
+    lv.setUint16(8, 0, true);            // compression: stored
+    lv.setUint16(10, dosDate.time, true);
+    lv.setUint16(12, dosDate.date, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, data.length, true); // compressed size
+    lv.setUint32(22, data.length, true); // uncompressed size
+    lv.setUint16(26, nameBytes.length, true);
+    lv.setUint16(28, 0, true);           // extra field length
+    localHeader.set(nameBytes, 30);
+
+    // Central directory entry
+    const cdEntry = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(cdEntry.buffer);
+    cv.setUint32(0, 0x02014b50, true);   // sig
+    cv.setUint16(4, 20, true);           // version made by
+    cv.setUint16(6, 20, true);           // version needed
+    cv.setUint16(8, 0, true);            // flags
+    cv.setUint16(10, 0, true);           // compression
+    cv.setUint16(12, dosDate.time, true);
+    cv.setUint16(14, dosDate.date, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, data.length, true);
+    cv.setUint32(24, data.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint16(30, 0, true);           // extra
+    cv.setUint16(32, 0, true);           // comment
+    cv.setUint16(34, 0, true);           // disk start
+    cv.setUint16(36, 0, true);           // internal attr
+    cv.setUint32(38, 0, true);           // external attr
+    cv.setUint32(42, offset, true);      // local header offset
+    cdEntry.set(nameBytes, 46);
+
+    parts.push(localHeader, data);
+    centralDir.push(cdEntry);
+    offset += localHeader.length + data.length;
+  }
+
+  const cdSize = centralDir.reduce((a, b) => a + b.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(4, 0, true);
+  ev.setUint16(6, 0, true);
+  ev.setUint16(8, files.length, true);
+  ev.setUint16(10, files.length, true);
+  ev.setUint32(12, cdSize, true);
+  ev.setUint32(16, offset, true);
+  ev.setUint16(20, 0, true);
+
+  const all = [...parts, ...centralDir, eocd];
+  const total = all.reduce((a, b) => a + b.length, 0);
+  const out = new Uint8Array(total);
+  let pos = 0;
+  all.forEach(a => { out.set(a, pos); pos += a.length; });
+  return new Blob([out], { type: 'application/zip' });
+}
+
+function crc32(data) {
+  const table = crc32.table || (crc32.table = (() => {
+    const t = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let j = 0; j < 8; j++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[i] = c;
+    }
+    return t;
+  })());
+  let crc = 0xFFFFFFFF;
+  for (let i = 0; i < data.length; i++) crc = (crc >>> 8) ^ table[(crc ^ data[i]) & 0xFF];
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+
+function dosDateTime() {
+  const d = new Date();
+  return {
+    date: ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(),
+    time: (d.getHours() << 11) | (d.getMinutes() << 5) | Math.floor(d.getSeconds() / 2)
+  };
+}
+
+// ─── HELPERS ─────────────────────────────────────────────────────────────────
+function loadImg(file) {
+  return new Promise(res => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => res(img);
+    img.src = url;
+  });
+}
+
+function uid() { return Math.random().toString(36).slice(2); }
+
+function selectAll(include) {
+  state.mockups.forEach(m => m.excluded = !include);
+  renderAllCards();
+  updateStats();
+}
+
+function clearAll() {
+  if (!confirm('Clear all mockups and designs?')) return;
+  state.mockups = [];
+  state.designs = [];
+  state.globalDesignId = null;
+  document.getElementById('mockup-grid').innerHTML = '';
+  document.getElementById('empty-state').style.display = '';
+  document.getElementById('btn-export').disabled = true;
+  document.getElementById('dz-mockups').className = 'drop';
+  document.getElementById('dz-mockups').innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>Upload mockups<small>PNG or JPG — multi-select OK</small>`;
+  renderDesignLibrary();
+  updateStats();
+}
+
+function updateStats() {
+  document.getElementById('stat-designs').textContent = state.designs.length;
+  document.getElementById('stat-mockups').textContent = state.mockups.length;
+  const toExp = state.mockups.filter(m => !m.excluded).length;
+  document.getElementById('stat-export').textContent = toExp;
+  document.getElementById('export-note').textContent = toExp ? `${toExp} mockup${toExp>1?'s':''} will be exported` : 'All excluded';
+}
+
+function notify(msg) {
+  const n = document.getElementById('notif');
+  n.textContent = msg;
+  n.classList.add('show');
+  setTimeout(() => n.classList.remove('show'), 2500);
+}
+
+// init
+updateStats();
+</script>
+</body>
+</html>

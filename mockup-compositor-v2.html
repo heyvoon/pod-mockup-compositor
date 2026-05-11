@@ -662,8 +662,8 @@ function drawComposite(canvas, mockImg, designImg, s) {
   const feather = s.feather || 0;
 
   if (feather > 0) {
-    // Draw design to offscreen canvas with gradient alpha mask for feathering
-    const pad = Math.ceil(feather * 2);
+    // Draw design to offscreen canvas, then apply rectangular feather mask
+    const pad = Math.ceil(feather);
     const ox = Math.round(cx - dw/2) - pad;
     const oy = Math.round(cy - dh/2) - pad;
     const ow = Math.round(dw) + pad * 2;
@@ -671,27 +671,63 @@ function drawComposite(canvas, mockImg, designImg, s) {
     const off = document.createElement('canvas');
     off.width = ow; off.height = oh;
     const octx = off.getContext('2d');
+
+    // Draw the design centered in the offscreen canvas (with padding around it)
     octx.save();
     if (s.rot) {
       octx.translate(ow/2, oh/2);
       octx.rotate((s.rot * Math.PI) / 180);
-      octx.translate(-ow/2, -oh/2);
+      octx.drawImage(designImg, -dw/2, -dh/2, dw, dh);
     } else {
-      octx.translate(0, 0);
+      octx.drawImage(designImg, pad, pad, dw, dh);
     }
-    octx.drawImage(designImg, pad, pad, Math.round(dw), Math.round(dh));
     octx.restore();
 
-    // Build radial gradient mask on the offscreen canvas
-    const grd = octx.createRadialGradient(
-      ow/2, oh/2, Math.min(ow, oh)/2 - feather,
-      ow/2, oh/2, Math.min(ow, oh)/2
-    );
-    grd.addColorStop(0, 'rgba(0,0,0,1)');
-    grd.addColorStop(1, 'rgba(0,0,0,0)');
+    // Build a rectangular alpha mask that fades from opaque center to transparent edges
+    // We draw the design into the alpha channel, then composite with gradient overlays
+    // Strategy: use a temporary canvas for the mask, then apply via destination-in
+    const mask = document.createElement('canvas');
+    mask.width = ow; mask.height = oh;
+    const mctx = mask.getContext('2d');
+
+    // Fill fully opaque
+    mctx.fillStyle = 'rgba(0,0,0,1)';
+    mctx.fillRect(0, 0, ow, oh);
+
+    // Feather each edge with linear gradients (transparent = erased)
+    const f = pad; // feather distance in pixels
+
+    // Top edge
+    const gTop = mctx.createLinearGradient(0, 0, 0, f);
+    gTop.addColorStop(0, 'rgba(0,0,0,0)');
+    gTop.addColorStop(1, 'rgba(0,0,0,1)');
+    mctx.fillStyle = gTop;
+    mctx.fillRect(0, 0, ow, f);
+
+    // Bottom edge
+    const gBot = mctx.createLinearGradient(0, oh-f, 0, oh);
+    gBot.addColorStop(0, 'rgba(0,0,0,1)');
+    gBot.addColorStop(1, 'rgba(0,0,0,0)');
+    mctx.fillStyle = gBot;
+    mctx.fillRect(0, oh-f, ow, f);
+
+    // Left edge
+    const gLeft = mctx.createLinearGradient(0, 0, f, 0);
+    gLeft.addColorStop(0, 'rgba(0,0,0,0)');
+    gLeft.addColorStop(1, 'rgba(0,0,0,1)');
+    mctx.fillStyle = gLeft;
+    mctx.fillRect(0, 0, f, oh);
+
+    // Right edge
+    const gRight = mctx.createLinearGradient(ow-f, 0, ow, 0);
+    gRight.addColorStop(0, 'rgba(0,0,0,1)');
+    gRight.addColorStop(1, 'rgba(0,0,0,0)');
+    mctx.fillStyle = gRight;
+    mctx.fillRect(ow-f, 0, f, oh);
+
+    // Apply mask to offscreen canvas
     octx.globalCompositeOperation = 'destination-in';
-    octx.fillStyle = grd;
-    octx.fillRect(0, 0, ow, oh);
+    octx.drawImage(mask, 0, 0);
 
     ctx.save();
     ctx.globalAlpha = s.op/100;

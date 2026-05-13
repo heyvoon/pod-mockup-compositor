@@ -385,6 +385,21 @@ const S = {
   dark: false,
 };
 
+// ─── PERFORMANCE HELPERS ──────────────────────────────────────────────────
+let _saveTimer = null;
+let _renderPending = false;
+
+function debouncedSaveState() {
+  if (_saveTimer) return;
+  _saveTimer = setTimeout(() => { _saveTimer = null; saveState(); }, 500);
+}
+
+function scheduleRender(fn) {
+  if (_renderPending) return;
+  _renderPending = true;
+  requestAnimationFrame(() => { _renderPending = false; fn(); });
+}
+
 let modalDrag = false, mdSX=0, mdSY=0, mdOX=0, mdOY=0;
 
 // ─── THEME ────────────────────────────────────────────────────────────────
@@ -445,7 +460,8 @@ function onDesignsInput(e) { loadDesignFiles([...e.target.files]); e.target.valu
 async function loadDesignFiles(files) {
   for (const f of files) {
     const img = await loadImg(f);
-    S.designs.push({ id: uid(), name: f.name, img });
+    const src = imgToDataURL(img);
+    S.designs.push({ id: uid(), name: f.name, img, _dataURL: src });
     if (!S.globalDesignId) S.globalDesignId = S.designs[0].id;
   }
   renderDesignLib(); renderAllCards(); updateStats(); saveState();
@@ -505,7 +521,8 @@ function onMockupsInput(e) { loadMockupFiles([...e.target.files]); e.target.valu
 async function loadMockupFiles(files) {
   for (const f of files) {
     const img = await loadImg(f);
-    S.mockups.push({ id: uid(), name: f.name, img, override: false, excluded: false,
+    const src = imgToDataURL(img);
+    S.mockups.push({ id: uid(), name: f.name, img, _dataURL: src, override: false, excluded: false,
       settings: { x:0, y:-8, sz:42, op:100, blend:'source-over', rot:0, feather:0, designId:null } });
   }
   const dz = document.getElementById('dz-mockups');
@@ -531,7 +548,7 @@ function masterChange() {
   document.getElementById('mv-op').textContent  = S.master.op + '%';
   document.getElementById('mv-rot').textContent = S.master.rot + '°';
   document.getElementById('mv-feather').textContent = S.master.feather + 'px';
-  renderAllCards(); saveState();
+  renderAllCards(); debouncedSaveState();
 }
 
 function syncFromMaster(m) {
@@ -591,10 +608,12 @@ function renderPresets() {
 
 // ─── CARD RENDERING ───────────────────────────────────────────────────────
 function renderAllCards() {
-  const grid = document.getElementById('mockup-grid');
-  grid.innerHTML = '';
-  S.mockups.forEach(m => grid.appendChild(makeCard(m)));
-  updateStats();
+  scheduleRender(() => {
+    const grid = document.getElementById('mockup-grid');
+    grid.innerHTML = '';
+    S.mockups.forEach(m => grid.appendChild(makeCard(m)));
+    updateStats();
+  });
 }
 
 function makeCard(m) {
@@ -665,7 +684,7 @@ function btn(cls, text, fn) {
 function refreshCard(m) {
   const old = document.getElementById('card-' + m.id);
   if (old) old.replaceWith(makeCard(m));
-  updateStats(); saveState();
+  updateStats(); debouncedSaveState();
 }
 
 // ─── COMPOSITE ────────────────────────────────────────────────────────────
@@ -1039,9 +1058,9 @@ function imgToDataURL(img) {
 }
 
 function saveState() {
-  const designs = S.designs.map(d => ({ id: d.id, name: d.name, src: imgToDataURL(d.img) }));
+  const designs = S.designs.map(d => ({ id: d.id, name: d.name, src: d._dataURL || imgToDataURL(d.img) }));
   const mockups = S.mockups.map(m => ({
-    id: m.id, name: m.name, src: imgToDataURL(m.img),
+    id: m.id, name: m.name, src: m._dataURL || imgToDataURL(m.img),
     excluded: m.excluded, override: m.override,
     settings: { ...m.settings }
   }));
@@ -1056,23 +1075,17 @@ async function loadState() {
   if (!raw) return false;
   try {
     const data = JSON.parse(raw);
-    // Restore designs
-    S.designs = [];
-    for (const d of data.designs) {
-      const img = await loadImgFromDataURL(d.src);
-      S.designs.push({ id: d.id, name: d.name, img });
-    }
+    // Restore designs (parallel load)
+    S.designs = await Promise.all(data.designs.map(async d => ({
+      id: d.id, name: d.name, img: await loadImgFromDataURL(d.src), _dataURL: d.src
+    })));
     S.globalDesignId = data.globalDesignId || null;
-    // Restore mockups
-    S.mockups = [];
-    for (const m of data.mockups) {
-      const img = await loadImgFromDataURL(m.src);
-      S.mockups.push({
-        id: m.id, name: m.name, img,
-        excluded: m.excluded || false, override: m.override || false,
-        settings: m.settings || { x:0, y:-8, sz:42, op:100, blend:'source-over', rot:0, feather:0, designId:null }
-      });
-    }
+    // Restore mockups (parallel load)
+    S.mockups = await Promise.all(data.mockups.map(async m => ({
+      id: m.id, name: m.name, img: await loadImgFromDataURL(m.src), _dataURL: m.src,
+      excluded: m.excluded || false, override: m.override || false,
+      settings: m.settings || { x:0, y:-8, sz:42, op:100, blend:'source-over', rot:0, feather:0, designId:null }
+    })));
     // Restore master
     if (data.master) Object.assign(S.master, data.master);
     S.zoom = data.zoom || 340;
